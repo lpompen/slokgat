@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="lucht" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26143c"/><stop offset="1" stop-color="#ff7832"/>
+    </linearGradient>
+    <radialGradient id="rand" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.8" stop-color="#ffd250"/><stop offset="0.9" stop-color="#ff9628"/><stop offset="1" stop-color="#c8281e"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#261e30"/>
+  <rect width="512" height="300" fill="url(#lucht)"/>
+  <g fill="#1e1628">
+    <rect x="40" y="190" width="80" height="110"/><rect x="120" y="235" width="70" height="65"/>
+    <rect x="190" y="160" width="70" height="140"/><rect x="260" y="215" width="80" height="85"/>
+    <rect x="340" y="175" width="70" height="125"/><rect x="410" y="225" width="70" height="75"/>
+  </g>
+  <g fill="#ffc85a">
+    <rect x="50" y="202" width="8" height="10"/><rect x="74" y="202" width="8" height="10"/><rect x="50" y="232" width="8" height="10"/>
+    <rect x="200" y="172" width="8" height="10"/><rect x="224" y="172" width="8" height="10"/><rect x="224" y="202" width="8" height="10"/>
+    <rect x="350" y="187" width="8" height="10"/><rect x="374" y="217" width="8" height="10"/>
+  </g>
+  <ellipse cx="256" cy="380" rx="200" ry="100" fill="url(#rand)"/>
+  <ellipse cx="256" cy="380" rx="160" ry="80" fill="#060408"/>
+</svg>

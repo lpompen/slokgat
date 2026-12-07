@@ -1,0 +1,85 @@
+/* Slokgat: 4:3-vlak in de vrije ruimte; bovenste 12% is HUD. Donker met oranje accenten; contrast tekst/achtergrond >= 4,5:1. */
+:root {
+  --inkt: #fff4e6;          /* licht op donker: ruim boven 4,5:1 */
+  --donker: #14101c;
+  --paneel: rgba(28, 20, 40, .92);
+  --knop: #2b2040;
+  --knop-rand: #ff8a2a;
+  --accent: #ff8a2a;
+  --accent-donker: #1a0f00; /* tekst op oranje */
+  --rood: #ff5a3c;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--donker); color: var(--inkt);
+  font-family: "Arial Black", "Trebuchet MS", "Segoe UI", system-ui, sans-serif; font-weight: 800; overflow: hidden; touch-action: none;
+  user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+[hidden] { display: none !important; }
+
+#vlak { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(100vw, calc(100vh * 4 / 3)); aspect-ratio: 4 / 3; overflow: hidden; background: var(--donker);
+  font-size: calc(min(100vw, calc(100vh * 4 / 3)) / 40); }
+#spel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+#hud { position: absolute; top: 0; left: 0; right: 0; height: 12%; display: flex; align-items: center; gap: 1.2%;
+  padding: 0 2%; pointer-events: none; }
+#hud > * { pointer-events: none; }
+#hud button { pointer-events: auto; }
+#hud-punten-blok, #hud-sterren, #hud-groeimeter { background: var(--paneel); border-radius: 1.2em; padding: .3em .8em; font-size: 1.4em; }
+#hud-punten-blok .label { font-size: .55em; color: #ffd9b0; }
+#hud-punten { font-size: 1.3em; color: var(--accent); }
+#hud-groeimeter { display: flex; gap: .25em; align-items: center; }
+#hud-groeimeter .seg { width: 1.1em; height: .9em; border-radius: .3em; background: #4a3c60; }
+#hud-groeimeter .seg.aan { background: var(--accent); }
+#hud-sterren { display: flex; gap: .4em; }
+#hud-sterren .ster { position: relative; display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+#hud-sterren .ster-teken { color: #5d5070; font-size: 1.3em; }
+#hud-sterren .ster.aan .ster-teken { color: #ffd23c; }
+#hud-sterren .drempel { font-size: .45em; color: #ffd9b0; }
+#hud-klok { position: absolute; left: 50%; top: 125%; transform: translateX(-50%); font-size: 4em; line-height: 1; color: var(--rood);
+  text-shadow: 0 .05em .15em #000; }
+#hud-klok.tik { animation: tik .5s ease-out; }
+@keyframes tik { from { transform: translateX(-50%) scale(1.3); } to { transform: translateX(-50%) scale(1); } }
+#hud-baas { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); background: var(--paneel); border: .12em solid var(--rood);
+  border-radius: 1.2em; padding: .35em 1em; font-size: 1.4em; white-space: nowrap; }
+.knop.hud-knop { font-size: 1em; padding: .3em .6em; white-space: nowrap; }
+#knop-geluid { margin-left: auto; }
+
+.knop { min-width: 64px; min-height: 64px; padding: .5em 1.2em; font: inherit; font-size: 1.5em; color: var(--inkt); background: var(--knop);
+  border: .15em solid var(--knop-rand); border-radius: 1em; box-shadow: 0 .15em 0 #000; cursor: pointer; touch-action: manipulation; }
+.knop:active { transform: translateY(.1em); box-shadow: none; }
+.knop:focus-visible, input:focus-visible { outline: .2em solid #ffd23c; outline-offset: .1em; }
+.knop.groot { font-size: 2.1em; background: var(--accent); color: var(--accent-donker); border-color: #ffb066; padding: .5em 1.8em; }
+
+.scherm { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .8em; background: radial-gradient(ellipse at 50% 100%, #5a2410 0%, #1c1230 55%, #14101c 100%); text-align: center; padding: 3%; }
+.scherm.doorzichtig { background: transparent; pointer-events: none; }
+.scherm.dim { background: rgba(10, 6, 16, .72); }
+h1 { font-size: 4.6em; margin: 0; color: var(--accent); text-shadow: 0 .06em 0 #000, 0 0 .5em rgba(255, 90, 40, .5); letter-spacing: .02em; }
+h2 { font-size: 2.6em; margin: 0; }
+.ondertitel { font-size: 1.6em; margin: 0 0 .4em; color: #ffd9b0; }
+
+#levels-kaart { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6em; width: 96%; }
+#levels-kaart .wereld { background: var(--paneel); border-radius: 1em; padding: .4em .7em; }
+#levels-kaart .wereld h3 { margin: 0 0 .2em; font-size: 1.1em; color: var(--accent); }
+#levels-kaart .pad { display: flex; gap: .4em; justify-content: center; }
+#levels-kaart .rondje { position: relative; min-width: 64px; min-height: 64px; border-radius: 50%; font: inherit; font-size: 1.2em; line-height: 1.1;
+  border: .15em solid var(--knop-rand); background: var(--knop); color: var(--inkt); cursor: pointer; }
+#levels-kaart .rondje .sterren { display: block; font-size: .5em; color: #ffd23c; }
+#levels-kaart .rondje .baas-icoon { display: block; font-size: .5em; color: var(--rood); }
+#levels-kaart .rondje[disabled] { background: #231a33; color: #b9aacb; border-color: #5d5070; cursor: default; }
+
+#gehaald-sterren { font-size: 4em; line-height: 1; color: #5d5070; }
+#gehaald-sterren .ster.aan { color: #ffd23c; text-shadow: 0 0 .3em rgba(255, 180, 40, .7); }
+
+.schakel { display: flex; align-items: center; gap: .6em; font-size: 1.7em; min-height: 64px; }
+.schakel input { width: 2em; height: 2em; accent-color: var(--accent); }
+
+#melding { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); background: var(--paneel); border: .15em solid var(--accent);
+  border-radius: 1em; padding: .5em 1.2em; font-size: 1.4em; }
+
+/* Staande stand: vraag om te draaien */
+#draai { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 10;
+  background: var(--donker); color: var(--accent); font-size: 8vw; text-align: center; }
+@media (orientation: portrait) { #draai { display: flex; } #draai[hidden] { display: flex !important; } }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

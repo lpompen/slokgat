@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Slokgat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14101c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="vlak">
+  <canvas id="spel" aria-label="Speelveld"></canvas>
+
+  <!-- HUD: bovenste 12% van het 4:3-vlak -->
+  <div id="hud" hidden>
+    <div id="hud-punten-blok" aria-live="off"><span class="label">Punten</span> <span id="hud-punten">0</span></div>
+    <div id="hud-groeimeter" aria-label="Groei">
+      <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+    </div>
+    <div id="hud-sterren" aria-label="Sterren">
+      <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
+      <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
+      <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
+    </div>
+    <div id="hud-klok" hidden aria-label="Tijd">10</div>
+    <button id="knop-geluid" type="button" class="knop hud-knop" aria-pressed="true"><span aria-hidden="true">&#9835;</span> <span id="geluid-tekst">Geluid</span></button>
+    <button id="knop-pauze" type="button" class="knop hud-knop"><span aria-hidden="true">&#10074;&#10074;</span> Pauze</button>
+    <div id="hud-baas" hidden></div>
+  </div>
+
+  <section id="scherm-start" class="scherm">
+    <h1>Slokgat</h1>
+    <p class="ondertitel">Slok de stad op, groei en word de baas!</p>
+    <button id="knop-speel" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Speel</button>
+    <button id="knop-levels" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Levels</button>
+    <button id="knop-instellingen" type="button" class="knop"><span aria-hidden="true">&#9881;</span> Instellingen</button>
+  </section>
+
+  <section id="scherm-levels" class="scherm" hidden>
+    <h2>Kies een level</h2>
+    <!-- gevuld door ui.js: 4 wijken x 5 levels (.wereld > h3 + .pad > button.rondje met .sterren en .baas-icoon of .slot) -->
+    <div id="levels-kaart"></div>
+    <button id="knop-levels-terug" type="button" class="knop"><span aria-hidden="true">&#8962;</span> Terug</button>
+  </section>
+
+  <section id="scherm-spelen" class="scherm doorzichtig" hidden></section>
+
+  <section id="scherm-pauze" class="scherm dim" hidden>
+    <h2>Pauze</h2>
+    <button id="knop-verder" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Verder</button>
+    <button id="knop-pauze-opnieuw" type="button" class="knop"><span aria-hidden="true">&#8635;</span> Opnieuw</button>
+    <button id="knop-pauze-levels" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Levels</button>
+  </section>
+
+  <section id="scherm-gehaald" class="scherm dim" hidden>
+    <h2>Gehaald!</h2>
+    <div id="gehaald-sterren" aria-label="Behaalde sterren"><span class="ster">&#9733;</span><span class="ster">&#9733;</span><span class="ster">&#9733;</span></div>
+    <p id="gehaald-tekst" class="ondertitel"></p>
+    <button id="knop-volgende" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Volgende</button>
+    <button id="knop-gehaald-opnieuw" type="button" class="knop"><span aria-hidden="true">&#8635;</span> Opnieuw</button>
+    <button id="knop-gehaald-levels" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Levels</button>
+  </section>
+
+  <section id="scherm-mislukt" class="scherm dim" hidden>
+    <h2 id="mislukt-kop">Mislukt</h2>
+    <p id="mislukt-tekst" class="ondertitel"></p>
+    <button id="knop-mislukt-opnieuw" type="button" class="knop groot"><span aria-hidden="true">&#8635;</span> Opnieuw</button>
+    <button id="knop-mislukt-levels" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Levels</button>
+  </section>
+
+  <section id="scherm-instellingen" class="scherm" hidden>
+    <h2>Instellingen</h2>
+    <label class="schakel"><input id="inst-geluid" type="checkbox"> Geluid</label>
+    <label class="schakel"><input id="inst-rustig" type="checkbox"> Rustige animaties</label>
+    <button id="knop-instellingen-terug" type="button" class="knop"><span aria-hidden="true">&#8962;</span> Terug</button>
+  </section>
+
+  <div id="melding" role="status" hidden></div>
+</div>
+
+<div id="draai" hidden>Draai je iPad</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
