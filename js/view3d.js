@@ -17,6 +17,7 @@ const STRAAT = 2.6;                 // breedte van de rasterstraten
 const PADSTRAAT = 1.7;              // breedte van de straat onder een rijroute
 const SLOK_S = 0.55, SLOK_RUSTIG_S = 0.3, WEG_S = 0.8; // weergaveduur van opslokken en van het eigen gat dat verdwijnt
 const SPELER = ['#ff3a10', '#ffc23a'];
+const SPELERS = [SPELER, ['#1f7dff', '#8fd4ff'], ['#ffc800', '#fff1a0'], ['#d8e0ff', '#ffffff']]; // gelijk aan KLEUREN in samen.js
 const RIVAAL = [['#22ff66', '#c8ff4a'], ['#a24dff', '#ff8cf2'], ['#ff2d8a', '#ffb3d6']];
 const HOOGTE = { pion: 0.62, brandkraan: 0.66, auto: 0.5, bus: 0.85, huis: 2.1, bom: 0.75, stekelbal: 0.62, patrouille: 0.62, Tank: 2.2, Robot: 4.9, Hijskraan: 8.5 };
 
@@ -796,7 +797,9 @@ export function maakWereld(canvas) {
       },
     };
   }
-  const spelerGat = maakGat(...SPELER);
+  // Eén gat per spelerkleur (samen spelen); kleur 0 is het gewone spelergat.
+  const spelerGaten = SPELERS.map(k => maakGat(...k));
+  let spelerGat = spelerGaten[0];
   const rivaalGaten = RIVAAL.map(k => maakGat(...k));
 
   // ── Modellen (eenmalig) ──
@@ -1114,7 +1117,7 @@ export function maakWereld(canvas) {
 
     if (!staat) {
       // Menu: rustige blik over de stad, zonder gaten en dingen.
-      spelerGat.groep.visible = false; for (const g of rivaalGaten) g.groep.visible = false;
+      for (const g of [...spelerGaten, ...rivaalGaten]) g.groep.visible = false;
       for (const s of soortMeshes) s.m.visible = false;
       if (baas) baas.groep.visible = false;
       if (waarschuw) waarschuw.visible = false;
@@ -1138,6 +1141,7 @@ export function maakWereld(canvas) {
       const schuif = (k, x, y) => { const p = pos.get(k); if (p) { p.px = p.cx; p.py = p.cy; p.cx = x; p.cy = y; } };
       schuif('g', staat.gat.x, staat.gat.y);
       for (const r of rivById.values()) schuif('r' + r.id, r.x, r.y);
+      for (const a of staat.anderen || []) schuif('a' + a.id, a.x, a.y);
       for (const o of objById.values()) if (o.pad) schuif('o' + o.id, o.x, o.y);
     }
     const spelen = staat.status === 'spelen';
@@ -1145,7 +1149,10 @@ export function maakWereld(canvas) {
     const ip = k => { const p = pos.get(k); return p ? [p.px + (p.cx - p.px) * alpha, p.py + (p.cy - p.py) * alpha] : [0, 0]; };
     const zacht = (k, doel, tau) => { const v = visR.get(k) ?? doel; const n = v + (doel - v) * (1 - Math.exp(-dt / tau)); visR.set(k, n); return n; };
 
-    // Gaten: speler en rivalen.
+    // Gaten: speler, medespelers (samen spelen) en rivalen.
+    const ik = (opties && opties.ik) || 0;
+    if (spelerGat !== spelerGaten[ik]) { spelerGat.groep.visible = false; spelerGat = spelerGaten[ik]; }
+    const anderen = staat.anderen || [];
     const R = staat.gat.straal;
     if (R > (visR.get('gDoel') ?? R) + 1e-9) popT = nu;
     visR.set('gDoel', R);
@@ -1155,7 +1162,7 @@ export function maakWereld(canvas) {
     if (staat.status === 'opgeslokt') {
       if (!spelerWeg) {
         let best = null, bd = Infinity;
-        for (const r of rivById.values()) if (r.status === 'open') { const d = Math.hypot(r.x - gx, r.y - gy); if (d < bd) { bd = d; best = r; } }
+        for (const r of [...rivById.values(), ...anderen]) if (r.status === 'open' || r.terug === 0) { const d = Math.hypot(r.x - gx, r.y - gy); if (d < bd) { bd = d; best = r; } }
         spelerWeg = { t0: nu, x: best ? best.x : gx, y: best ? best.y : gy, id: best ? best.id : null };
         if (!rustig) { schokT = nu; schokA = 0.35; }
         spatSlok(gx, gy, R, SPELER, best ? best.x : gx, best ? best.y : gy, rustig);
@@ -1166,15 +1173,34 @@ export function maakWereld(canvas) {
     spelerGat.flare = Math.max(0, spelerGat.flare - dt * 3);
     spelerGat.zet(gx, gy, gR, 1 + 0.7 * spelerGat.flare, rustig);
     const gaten = [{ k: 'g', x: gx, y: gy, R: gR, open: staat.status !== 'opgeslokt', gat: spelerGat }];
+    for (let i = 0; i < spelerGaten.length; i++) {
+      const a = anderen.find(q => q.id === i);
+      if (!a) { if (i !== ik) spelerGaten[i].groep.visible = false; continue; }
+      const k = 'a' + i;
+      if (!pos.has(k)) pos.set(k, { px: a.x, py: a.y, cx: a.x, cy: a.y });
+      const [x, y] = ip(k), weg = a.terug > 0;
+      // Weg: krimpt snel naar niets; terug: verschijnt op de startplek (geen glijden vanaf de oude plek).
+      if (weg) visR.set(k, (visR.get(k) ?? a.straal) * Math.exp(-dt / 0.08));
+      const rr = weg ? visR.get(k) : zacht(k, a.straal, 0.14);
+      const gat = spelerGaten[i];
+      gat.flare = Math.max(0, gat.flare - dt * 3);
+      gat.zet(x, y, rr, 1 + 0.6 * gat.flare, rustig);
+      gaten.push({ k, x, y, R: rr, open: !weg, gat });
+    }
+    const dichtste = (x, y) => { let b = gaten[0], bd = Infinity; for (const g of gaten) { const d = Math.hypot(g.x - x, g.y - y); if (g.open && d < bd) { bd = d; b = g; } } return b; };
     let ri = 0;
     for (const r of rivById.values()) {
       const gat = rivaalGaten[ri++ % rivaalGaten.length], k = 'r' + r.id;
       let [x, y] = ip(k), rr = zacht(k, r.straal, 0.14);
       if (r.status !== 'open') {
-        if (status.get(k) === 'open') { rivaalWeg.set(r.id, nu); spelerGat.flare = 1; spatSlok(x, y, r.straal, RIVAAL[(ri - 1) % RIVAAL.length], gx, gy, rustig); if (!rustig) { schokT = nu; schokA = 0.15; } }
-        const t0 = rivaalWeg.get(r.id);
-        const p = t0 == null ? 1 : klem((nu - t0) / (rustig ? SLOK_RUSTIG_S : SLOK_S), 0, 1);
-        x += (gx - x) * p * p; y += (gy - y) * p * p; rr *= 1 - p;
+        if (status.get(k) === 'open') {
+          const doel = dichtste(x, y);
+          rivaalWeg.set(r.id, { t0: nu, k: doel.k }); doel.gat.flare = 1;
+          spatSlok(x, y, r.straal, RIVAAL[(ri - 1) % RIVAAL.length], doel.x, doel.y, rustig); if (!rustig) { schokT = nu; schokA = 0.15; }
+        }
+        const w = rivaalWeg.get(r.id), doel = (w && gaten.find(q => q.k === w.k)) || gaten[0];
+        const p = w == null ? 1 : klem((nu - w.t0) / (rustig ? SLOK_RUSTIG_S : SLOK_S), 0, 1);
+        x += (doel.x - x) * p * p; y += (doel.y - y) * p * p; rr *= 1 - p;
       }
       status.set(k, r.status);
       gat.flare = Math.max(0, gat.flare - dt * 3);

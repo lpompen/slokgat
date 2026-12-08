@@ -2,8 +2,11 @@
 import { LEVELS, WERELDEN } from './levels.js';
 
 const $ = (id) => document.getElementById(id);
-const SCHERMEN = ['start', 'levels', 'spelen', 'pauze', 'gehaald', 'mislukt', 'instellingen'];
-const MET_HUD = new Set(['spelen', 'pauze', 'gehaald', 'mislukt']);
+import { KLEUREN, KLEUR_CSS } from './samen.js';
+import { DIEREN } from './net.js';
+
+const SCHERMEN = ['start', 'levels', 'spelen', 'pauze', 'gehaald', 'mislukt', 'instellingen', 'samen', 'uitslag'];
+const MET_HUD = new Set(['spelen', 'pauze', 'gehaald', 'mislukt', 'uitslag']);
 let meldTimer = null;
 const cache = {};
 const zet = (sleutel, waarde, doe) => { if (cache[sleutel] !== waarde) { cache[sleutel] = waarde; doe(waarde); } };
@@ -88,4 +91,88 @@ export function bouwLevelKaart(rec, alles, kies) {
     }
     wereld.append(kop, pad); kaart.append(wereld);
   }
+}
+
+// ---- samen spelen ----
+const stip = (i) => { const s = document.createElement('span'); s.className = 'stip'; s.style.color = KLEUR_CSS[i]; return s; };
+
+// mp = null (alleen) of { modus }. Tegen elkaar: geen sterren; pauzeknop wordt Stop.
+export function zetHudModus(mp) {
+  $('hud-stand').hidden = !mp;
+  $('hud').classList.toggle('mp', !!mp);
+  $('hud-punten-blok').hidden = !!mp && mp.modus === 'tegen'; // eigen punten staan al in de stand
+  $('hud-sterren').hidden = !!mp && mp.modus === 'tegen';
+  $('knop-pauze').innerHTML = mp ? '<span aria-hidden="true">&#9632;</span> Stop' : '<span aria-hidden="true">&#10074;&#10074;</span> Pauze';
+  cache.stand = null;
+}
+
+export function zetStand(gaten, ik) {
+  zet('stand', gaten.map((g) => `${g.punten}${g.terug ? 'w' : ''}`).join() + '|' + ik, () => {
+    const st = $('hud-stand'); st.textContent = '';
+    for (const g of gaten) {
+      const s = document.createElement('span'); s.className = 'speler' + (g.id === ik ? ' ik' : '');
+      s.setAttribute('aria-label', `${KLEUREN[g.id]}${g.id === ik ? ' (jij)' : ''}: ${g.punten}`);
+      s.append(stip(g.id), String(g.punten));
+      if (g.terug) s.style.opacity = '.45';
+      st.append(s);
+    }
+  });
+}
+
+export function toonSamenDeel(deel, bericht = '') {
+  for (const d of ['keuze', 'dieren', 'lobby']) $('samen-' + d).hidden = d !== deel;
+  $('scherm-samen').dataset.deel = deel;
+  $('samen-bericht').textContent = bericht;
+}
+
+export function bouwDierKnoppen(kies) {
+  const bx = $('dier-knoppen');
+  if (bx.childElementCount) return;
+  DIEREN.forEach(([teken, naam], i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = teken; b.setAttribute('aria-label', naam);
+    b.addEventListener('click', () => kies(i));
+    bx.append(b);
+  });
+}
+
+export function zetGekozen(nummers) {
+  $('dier-gekozen').querySelectorAll('span').forEach((s, i) => { s.textContent = nummers[i] === undefined ? '' : DIEREN[nummers[i]][0]; });
+}
+
+const UITLEG = {
+  tegen: 'Wie het grootst is, slokt de ander op! Meeste punten als de tijd om is, wint.',
+  samen: 'Haal samen de sterren. Jullie punten tellen bij elkaar op.',
+};
+export function zetLobby(info, codeTekst, maxLevel, magStarten) {
+  $('samen-code').textContent = codeTekst;
+  const lijst = $('samen-spelers'); lijst.textContent = '';
+  for (const i of info.spelers) {
+    const li = document.createElement('li');
+    li.append(stip(i), ` ${KLEUREN[i]}${i === info.ik ? ' (jij)' : ''}`);
+    lijst.append(li);
+  }
+  $('knop-tegen').setAttribute('aria-pressed', String(info.modus === 'tegen'));
+  $('knop-met').setAttribute('aria-pressed', String(info.modus === 'samen'));
+  $('samen-uitleg').textContent = UITLEG[info.modus];
+  $('samen-level-nr').textContent = info.level;
+  for (const id of ['knop-tegen', 'knop-met', 'knop-level-min', 'knop-level-plus']) $(id).disabled = !info.gastheer;
+  if (info.gastheer) { $('knop-level-min').disabled = info.level <= 1; $('knop-level-plus').disabled = info.level >= maxLevel; }
+  $('knop-samen-start').hidden = !info.gastheer;
+  $('knop-samen-start').disabled = !magStarten;
+}
+
+// rijen = [{id, naam, punten}] (hoogste eerst); sterren = null bij tegen elkaar.
+export function zetUitslag({ kop, sterren, rijen, ik, gastheer, volgende }) {
+  $('uitslag-kop').textContent = kop;
+  $('uitslag-sterren').hidden = sterren === null;
+  $('uitslag-sterren').querySelectorAll('.ster').forEach((s, i) => s.classList.toggle('aan', i < (sterren || 0)));
+  const ol = $('uitslag-lijst'); ol.textContent = '';
+  for (const r of rijen) {
+    const li = document.createElement('li');
+    li.append(stip(r.id), ` ${r.naam}${r.id === ik ? ' (jij)' : ''}: ${r.punten}`);
+    ol.append(li);
+  }
+  $('uitslag-gastheer').hidden = !gastheer;
+  $('knop-uitslag-verder').hidden = !volgende;
+  $('uitslag-wacht').hidden = gastheer;
 }

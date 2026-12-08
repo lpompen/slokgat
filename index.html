@@ -27,8 +27,9 @@
       <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
       <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
     </div>
+    <div id="hud-stand" hidden aria-label="Stand"></div>
     <div id="hud-klok" hidden aria-label="Tijd">10</div>
-    <button id="knop-geluid" type="button" class="knop hud-knop" aria-pressed="true"><span aria-hidden="true">&#9835;</span> <span id="geluid-tekst">Geluid</span></button>
+    <button id="knop-geluid" type="button" class="knop hud-knop" aria-pressed="true" aria-label="Geluid"><span aria-hidden="true">&#9835;</span> <span id="geluid-tekst">Geluid</span></button>
     <button id="knop-pauze" type="button" class="knop hud-knop"><span aria-hidden="true">&#10074;&#10074;</span> Pauze</button>
     <div id="hud-baas" hidden></div>
   </div>
@@ -37,6 +38,7 @@
     <h1>Slokgat</h1>
     <p class="ondertitel">Slok de stad op, groei en word de baas!</p>
     <button id="knop-speel" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Speel</button>
+    <button id="knop-samen" type="button" class="knop"><span aria-hidden="true">&#9824;</span> Samen spelen</button>
     <button id="knop-levels" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Levels</button>
     <button id="knop-instellingen" type="button" class="knop"><span aria-hidden="true">&#9881;</span> Instellingen</button>
   </section>
@@ -78,6 +80,55 @@
     <label class="schakel"><input id="inst-geluid" type="checkbox"> Geluid</label>
     <label class="schakel"><input id="inst-rustig" type="checkbox"> Rustige animaties</label>
     <button id="knop-instellingen-terug" type="button" class="knop"><span aria-hidden="true">&#8962;</span> Terug</button>
+  </section>
+
+  <section id="scherm-samen" class="scherm" hidden>
+    <h2>Samen spelen</h2>
+    <div id="samen-keuze" class="samen-deel">
+      <button id="knop-maak" type="button" class="knop groot"><span aria-hidden="true">&#10010;</span> Maak een spel</button>
+      <button id="knop-doemee" type="button" class="knop"><span aria-hidden="true">&#10148;</span> Doe mee met een vriend</button>
+    </div>
+    <div id="samen-dieren" class="samen-deel" hidden>
+      <p class="ondertitel">Tik de 3 dieren van je vriend</p>
+      <div id="dier-gekozen" aria-live="polite"><span></span><span></span><span></span></div>
+      <div id="dier-knoppen"></div>
+      <button id="knop-dier-wis" type="button" class="knop"><span aria-hidden="true">&#9003;</span> Wis</button>
+    </div>
+    <div id="samen-lobby" class="samen-deel" hidden>
+      <div id="samen-links">
+        <div id="samen-code" aria-label="Code"></div>
+        <div id="samen-qr"></div>
+        <ul id="samen-spelers"></ul>
+      </div>
+      <div id="samen-rechts">
+        <div id="samen-modus" role="group" aria-label="Soort spel">
+          <button id="knop-tegen" type="button" class="knop keuze" aria-pressed="true">Tegen elkaar</button>
+          <button id="knop-met" type="button" class="knop keuze" aria-pressed="false">Samen</button>
+        </div>
+        <p id="samen-uitleg"></p>
+        <div id="samen-level">
+          <button id="knop-level-min" type="button" class="knop klein" aria-label="Lager level">&#8722;</button>
+          <span>Level <b id="samen-level-nr">1</b></span>
+          <button id="knop-level-plus" type="button" class="knop klein" aria-label="Hoger level">&#43;</button>
+        </div>
+        <button id="knop-samen-start" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Start</button>
+      </div>
+    </div>
+    <p id="samen-bericht" class="ondertitel" role="status"></p>
+    <button id="knop-samen-terug" type="button" class="knop"><span aria-hidden="true">&#8962;</span> Terug</button>
+  </section>
+
+  <section id="scherm-uitslag" class="scherm dim" hidden>
+    <h2 id="uitslag-kop">Uitslag</h2>
+    <div id="uitslag-sterren" aria-label="Behaalde sterren"><span class="ster">&#9733;</span><span class="ster">&#9733;</span><span class="ster">&#9733;</span></div>
+    <ol id="uitslag-lijst"></ol>
+    <div id="uitslag-gastheer">
+      <button id="knop-uitslag-verder" type="button" class="knop groot"><span aria-hidden="true">&#9654;</span> Volgende level</button>
+      <button id="knop-uitslag-opnieuw" type="button" class="knop"><span aria-hidden="true">&#8635;</span> Nog een keer</button>
+      <button id="knop-uitslag-lobby" type="button" class="knop"><span aria-hidden="true">&#9776;</span> Andere keuze</button>
+    </div>
+    <p id="uitslag-wacht" class="ondertitel">Wacht op de gastheer&hellip;</p>
+    <button id="knop-uitslag-stop" type="button" class="knop"><span aria-hidden="true">&#8962;</span> Stoppen</button>
   </section>
 
   <div id="melding" role="status" hidden></div>

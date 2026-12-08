@@ -92,7 +92,7 @@ export function nieuweStaat(level) {
   };
 }
 
-function zoekRivaalDoel(r, s) {
+function zoekRivaalDoel(r, s, gaten) {
   let best = null, bestD = Infinity;
   for (const o of s.objecten) {
     if (o.status !== 'open' || o.gevaar || o.soort === 'baas' || !(o.straal < r.straal)) continue;
@@ -100,28 +100,16 @@ function zoekRivaalDoel(r, s) {
     if (d <= RIVAAL_ZICHT && d < bestD) { best = o; bestD = d; }
   }
   if (best) return { x: best.x, y: best.y };
-  if (s.gat.straal < r.straal && afstand(r, s.gat) <= RIVAAL_ZICHT) return { x: s.gat.x, y: s.gat.y };
-  return null;
+  let prooi = null, prooiD = Infinity;
+  for (const g of gaten) {
+    const d = afstand(r, g);
+    if (g.straal < r.straal && d <= RIVAAL_ZICHT && d < prooiD) { prooi = g; prooiD = d; }
+  }
+  return prooi ? { x: prooi.x, y: prooi.y } : null;
 }
 
-export function stap(staat, invoer = {}) {
-  if (staat.status !== 'spelen') return { staat, events: [] };
-  if (invoer.pauze) return { staat: { ...staat, status: 'pauze' }, events: [{ type: 'pauze' }] };
-
-  const events = [];
-  const s = {
-    ...staat, gat: { ...staat.gat }, drempels: [...staat.drempels],
-    objecten: staat.objecten.map((o) => ({ ...o })).sort(opId),
-    rivalen: staat.rivalen.map((r) => ({ ...r, doel: r.doel ? { ...r.doel } : null })).sort(opId),
-  };
-  const g = s.gat;
-  const R = g.straal; // straal van vóór deze tick geldt voor stappen 2, 5, 6 en 8
-
-  // 1 tick
-  s.tick += 1;
-
-  // 2 speler
-  const st = invoer.stuur;
+// ---- stappen die solo en samen delen ----
+function stuurGat(g, st, R) {
   if (st) {
     const d = Math.hypot(st.dx, st.dy);
     if (d >= DEADZONE_PT) {
@@ -132,22 +120,24 @@ export function stap(staat, invoer = {}) {
   }
   g.x = begrens(g.x, R, VELD.breedte - R);
   g.y = begrens(g.y, R, VELD.hoogte - R);
+}
 
-  // 3 bewegende objecten
+function beweegObjecten(s) {
   for (const o of s.objecten) {
     if (o.status !== 'open' || !o.pad) continue;
     o.voortgang += o.snelheid * DT;
     const p = padPunt(o.pad, o.voortgang);
     o.x = p.x; o.y = p.y;
   }
+}
 
-  // 4 rivalen
+function beweegRivalen(s, gaten) {
   for (const r of s.rivalen) {
     if (r.status !== 'open') continue;
     if (r.koers > 0) r.koers -= 1;
     const bereikt = r.doel !== null && afstand(r, r.doel) < RIVAAL_DOEL_BEREIKT;
     if (r.doel === null || s.tick % RIVAAL_HERZOEK_TICKS === 0 || bereikt || r.koers === 0) {
-      const cand = zoekRivaalDoel(r, s);
+      const cand = zoekRivaalDoel(r, s, gaten);
       if (cand) { r.doel = cand; r.koers = 0; }
       else if (r.doel === null || bereikt || r.koers === 0) {
         const [vx, n1] = rngVolgende(s.rng);
@@ -163,31 +153,33 @@ export function stap(staat, invoer = {}) {
     r.x = begrens(r.x, r.straal, VELD.breedte - r.straal);
     r.y = begrens(r.y, r.straal, VELD.hoogte - r.straal);
   }
+}
 
-  // 5 speler eet objecten
+// Gat g (straal R van vóór de tick) eet objecten en kleinere rivalen. `wie` = {speler} bij samen spelen.
+function gatEet(s, g, R, events, wie) {
+  const basis = g.basis ?? 0;
   for (const o of s.objecten) {
     if (o.status !== 'open' || afstand(g, o) + o.straal > R + EPS) continue;
     o.status = 'opgeslokt'; o.anim = ANIM_TICKS;
     if (o.gevaar && g.trap < o.minTrap) {
       g.trap = Math.max(0, g.trap - 1);
-      g.punten = TRAPPEN[g.trap].punten;
-      events.push({ type: 'knal', id: o.id, soort: o.soort, trap: g.trap });
+      g.punten = basis + TRAPPEN[g.trap].punten;
+      events.push({ type: 'knal', id: o.id, soort: o.soort, trap: g.trap, ...wie });
     } else {
       g.punten += o.punten;
-      events.push(o.soort === 'baas' ? { type: 'baas', id: o.id, naam: o.naam }
-        : { type: 'ophalen', id: o.id, soort: o.soort, straal: o.straal });
+      events.push(o.soort === 'baas' ? { type: 'baas', id: o.id, naam: o.naam, ...wie }
+        : { type: 'ophalen', id: o.id, soort: o.soort, straal: o.straal, ...wie });
     }
   }
-
-  // 6 speler eet rivalen
   for (const r of s.rivalen) {
     if (r.status !== 'open' || !(r.straal < R) || afstand(g, r) + r.straal > R + EPS) continue;
     r.status = 'opgeslokt'; r.anim = ANIM_TICKS;
     g.punten += RIVAAL_PUNTEN_BONUS + Math.floor(r.punten / 2);
-    events.push({ type: 'rivaal_op', id: r.id });
+    events.push({ type: 'rivaal_op', id: r.id, ...wie });
   }
+}
 
-  // 7 rivalen eten objecten
+function rivalenEten(s) {
   for (const r of s.rivalen) {
     if (r.status !== 'open') continue;
     const r0 = r.straal;
@@ -198,8 +190,49 @@ export function stap(staat, invoer = {}) {
     }
     r.trap = trapVan(r.punten); r.straal = TRAPPEN[r.trap].straal;
   }
+}
 
-  // 8 speler opgeslokt
+function animeer(s) {
+  for (const o of s.objecten) if (o.status === 'opgeslokt' && o.anim > 0) o.anim -= 1;
+  for (const r of s.rivalen) if (r.status === 'opgeslokt' && r.anim > 0) r.anim -= 1;
+}
+
+function sterEnKlok(s, events, metSterren = true) {
+  // hoogste bereikte aantal sterren blijft staan, ook na een knal
+  const n = metSterren ? sterrenVan(s.punten, s.drempels) : 0;
+  if (n > s.sterren) { s.sterren = n; events.push({ type: 'ster', aantal: n }); }
+  const rest = s.limiet - s.tick;
+  if (rest > 0 && rest <= KLOK_WAARSCHUW_TICKS && rest % 60 === 0) events.push({ type: 'klok', resterend: rest / 60 });
+}
+
+const baasOkVan = (s) => s.baasId === null || s.objecten.some((o) => o.id === s.baasId && o.status === 'opgeslokt');
+const leegVan = (s) => !s.objecten.some((o) => o.status === 'open' && !o.gevaar) && !s.rivalen.some((r) => r.status === 'open');
+
+function kopie(staat) {
+  return {
+    ...staat, drempels: [...staat.drempels],
+    objecten: staat.objecten.map((o) => ({ ...o })).sort(opId),
+    rivalen: staat.rivalen.map((r) => ({ ...r, doel: r.doel ? { ...r.doel } : null })).sort(opId),
+  };
+}
+
+export function stap(staat, invoer = {}) {
+  if (staat.status !== 'spelen') return { staat, events: [] };
+  if (invoer.pauze) return { staat: { ...staat, status: 'pauze' }, events: [{ type: 'pauze' }] };
+
+  const events = [];
+  const s = kopie(staat);
+  const g = s.gat = { ...staat.gat };
+  const R = g.straal; // straal van vóór deze tick geldt voor sturen, eten en opgeslokt worden
+
+  s.tick += 1;
+  stuurGat(g, invoer.stuur, R);
+  beweegObjecten(s);
+  beweegRivalen(s, [g]);
+  gatEet(s, g, R, events);
+  rivalenEten(s);
+
+  // speler opgeslokt
   for (const r of s.rivalen) {
     if (r.status === 'open' && r.straal > R && afstand(g, r) + R <= r.straal + EPS) {
       s.status = 'opgeslokt';
@@ -209,32 +242,117 @@ export function stap(staat, invoer = {}) {
     }
   }
 
-  // 9 groei
+  // groei
   const nieuw = trapVan(g.punten);
   for (let t = g.trap + 1; t <= nieuw; t++) events.push({ type: 'groei', trap: t });
   g.trap = nieuw; g.straal = TRAPPEN[nieuw].straal;
   s.punten = g.punten; s.trap = g.trap;
 
-  // 10 animaties
-  for (const o of s.objecten) if (o.status === 'opgeslokt' && o.anim > 0) o.anim -= 1;
-  for (const r of s.rivalen) if (r.status === 'opgeslokt' && r.anim > 0) r.anim -= 1;
+  animeer(s);
+  sterEnKlok(s, events);
 
-  // 11 sterren (hoogste bereikte aantal blijft staan, ook na een knal)
-  const n = sterrenVan(s.punten, s.drempels);
-  if (n > s.sterren) { s.sterren = n; events.push({ type: 'ster', aantal: n }); }
-
-  // 12 klok
-  const rest = s.limiet - s.tick;
-  if (rest > 0 && rest <= KLOK_WAARSCHUW_TICKS && rest % 60 === 0) events.push({ type: 'klok', resterend: rest / 60 });
-
-  // 13 einde
-  const baasOk = s.baasId === null || s.objecten.some((o) => o.id === s.baasId && o.status === 'opgeslokt');
-  const leeg = !s.objecten.some((o) => o.status === 'open' && !o.gevaar) && !s.rivalen.some((r) => r.status === 'open');
+  // einde
+  const baasOk = baasOkVan(s);
   if (s.sterren === 3 && baasOk) {
     s.status = 'gehaald'; events.push({ type: 'gehaald', sterren: 3 });
-  } else if (s.tick >= s.limiet || leeg) {
+  } else if (s.tick >= s.limiet || leegVan(s)) {
     if (s.sterren >= 1 && baasOk) { s.status = 'gehaald'; events.push({ type: 'gehaald', sterren: s.sterren }); }
     else { s.status = 'tijd_om'; events.push({ type: 'tijd_om' }); }
+  }
+  return { staat: s, events };
+}
+
+// ---- samen spelen (2-4 gaten; de gastheer rekent) ----
+// modus 'samen': punten tellen op voor de sterren, gaten eten elkaar niet.
+// modus 'tegen': een groter gat slokt een kleiner gat op; einde op de klok, status 'klaar'.
+// Opgeslokt (door rivaal of speler): helft van de punten kwijt, na TERUG_TICKS klein terug op de startplek,
+// dan SCHILD_TICKS lang onopslokbaar. `basis` = punten bij terugkomst; de groei telt vanaf daar.
+export const TERUG_TICKS = 180;
+export const SCHILD_TICKS = 120;
+const STARTPLEK = [[-0.8, -0.8], [0.8, 0.8], [0.8, -0.8], [-0.8, 0.8]];
+
+function startPlek(start, i) {
+  const [dx, dy] = STARTPLEK[i % STARTPLEK.length], r = TRAPPEN[0].straal;
+  return { x: begrens(start.x + dx, r, VELD.breedte - r), y: begrens(start.y + dy, r, VELD.hoogte - r) };
+}
+
+export function nieuweStaatSamen(level, aantal, modus) {
+  const { gat, ...s } = nieuweStaat(level);
+  const gaten = [];
+  for (let i = 0; i < aantal; i++) {
+    gaten.push({ id: i, ...startPlek(level.start, i), trap: 0, punten: 0, basis: 0, straal: TRAPPEN[0].straal, terug: 0, schild: 0 });
+  }
+  return { ...s, modus: modus === 'tegen' ? 'tegen' : 'samen', start: { ...level.start }, gaten };
+}
+
+function slokGat(g) {
+  const verlies = Math.floor(g.punten / 2);
+  g.punten -= verlies; g.basis = g.punten;
+  g.trap = 0; g.straal = TRAPPEN[0].straal; g.terug = TERUG_TICKS; g.schild = 0;
+  return verlies;
+}
+
+// stuur[i] = {dx, dy} of null voor gat i.
+export function stapSamen(staat, stuur = []) {
+  if (staat.status !== 'spelen') return { staat, events: [] };
+  const events = [];
+  const s = kopie(staat);
+  s.gaten = staat.gaten.map((g) => ({ ...g }));
+  const tegen = s.modus === 'tegen';
+  const R = s.gaten.map((g) => g.straal);
+
+  s.tick += 1;
+  for (const g of s.gaten) {
+    if (g.terug > 0) {
+      g.terug -= 1;
+      if (g.terug === 0) { Object.assign(g, startPlek(s.start, g.id)); g.schild = SCHILD_TICKS; events.push({ type: 'terug', speler: g.id }); }
+      continue;
+    }
+    if (g.schild > 0) g.schild -= 1;
+    stuurGat(g, stuur[g.id], R[g.id]);
+  }
+  const open = s.gaten.filter((g) => g.terug === 0);
+  beweegObjecten(s);
+  beweegRivalen(s, open.filter((g) => g.schild === 0));
+  for (const g of open) gatEet(s, g, R[g.id], events, { speler: g.id });
+
+  if (tegen) {
+    for (const a of open) for (const b of open) {
+      if (a === b || a.terug > 0 || b.terug > 0 || b.schild > 0) continue;
+      if (!(R[b.id] < R[a.id]) || afstand(a, b) + R[b.id] > R[a.id] + EPS) continue;
+      a.punten += RIVAAL_PUNTEN_BONUS + slokGat(b);
+      events.push({ type: 'speler_op', speler: a.id, wie: b.id });
+    }
+  }
+  rivalenEten(s);
+  for (const g of open) {
+    if (g.terug > 0 || g.schild > 0) continue;
+    const r = s.rivalen.find((q) => q.status === 'open' && q.straal > R[g.id] && afstand(g, q) + R[g.id] <= q.straal + EPS);
+    if (r) { slokGat(g); events.push({ type: 'opgeslokt', speler: g.id, door: r.id }); }
+  }
+
+  for (const g of s.gaten) {
+    if (g.terug > 0) continue;
+    const nieuw = trapVan(g.punten - g.basis);
+    for (let t = g.trap + 1; t <= nieuw; t++) events.push({ type: 'groei', trap: t, speler: g.id });
+    g.trap = nieuw; g.straal = TRAPPEN[nieuw].straal;
+  }
+  s.punten = s.gaten.reduce((t, g) => t + g.punten, 0);
+  s.trap = Math.max(...s.gaten.map((g) => g.trap));
+
+  animeer(s);
+  sterEnKlok(s, events, !tegen); // geen sterren bij tegen elkaar
+
+  const leeg = leegVan(s);
+  if (tegen) {
+    if (s.tick >= s.limiet || leeg) { s.status = 'klaar'; events.push({ type: 'klaar' }); }
+  } else {
+    const baasOk = baasOkVan(s);
+    if (s.sterren === 3 && baasOk) { s.status = 'gehaald'; events.push({ type: 'gehaald', sterren: 3 }); }
+    else if (s.tick >= s.limiet || leeg) {
+      if (s.sterren >= 1 && baasOk) { s.status = 'gehaald'; events.push({ type: 'gehaald', sterren: s.sterren }); }
+      else { s.status = 'tijd_om'; events.push({ type: 'tijd_om' }); }
+    }
   }
   return { staat: s, events };
 }

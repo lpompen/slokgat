@@ -1,4 +1,4 @@
-# Slokgat 2.0.0
+# Slokgat 2.1.0
 
 Een zwart gat met een vlammende rand slokt 's avonds een stad op. Je begint klein bij pionnen en brandkranen, groeit via auto's en bussen en slokt uiteindelijk hele huizen op. Voor spelers vanaf 6 jaar, op iPad of computer.
 
@@ -12,10 +12,15 @@ Een zwart gat met een vlammende rand slokt 's avonds een stad op. Je begint klei
 
 Er zijn 20 levels in 4 wijken: Havenwijk, Oude Stad, Industriewijk en Villapark.
 
+## Samen spelen (2 tot 4 spelers, elk op een eigen toestel)
+Eén speler tikt **Samen spelen > Maak een spel** en krijgt een code van 3 dieren plus een QR-code. De anderen tikken **Doe mee** en kiezen dezelfde dieren, of scannen de QR. De gastheer kiest de soort spel en het level en tikt op Start. Er is internet nodig.
+- **Tegen elkaar**: alle gaten in één stad. Een groter gat slokt een kleiner gat op. Wie opgeslokt wordt, raakt de helft van zijn punten kwijt en komt na 3 seconden klein terug. Meeste punten als de tijd om is, wint.
+- **Samen**: haal samen de sterren van een gewoon level, de punten tellen op. Jullie slokken elkaar niet op. Een rivaal die je opslokt, kost de helft van je punten, en na 3 seconden ben je klein terug.
+
 ## Lokaal draaien
 ```
 py -3 -m http.server 8806 --bind 127.0.0.1
 ```
 Open daarna http://127.0.0.1:8806/. Tests: `npm test`. Publiceren: `py -3 tests/publish_pages.py`.
 
-Versie 2.0.0 (staat in `js/versie.js`; `sw.js` volgt dezelfde versie).
+Versie 2.1.0 (staat in `js/versie.js`; `sw.js` volgt dezelfde versie).

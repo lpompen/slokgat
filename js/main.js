@@ -1,32 +1,39 @@
-// Hoofdlus en koppeling: sim (puur) + weergave + geluid + opslag + schermen.
-import { DT, nieuweStaat, stap, hervat } from './sim.js';
+// Hoofdlus en koppeling: sim (puur) + weergave + geluid + opslag + schermen + samen spelen.
+import { DT, nieuweStaat, stap, hervat, nieuweStaatSamen, stapSamen } from './sim.js';
 import { LEVELS, levelOp } from './levels.js';
 import { laadRecord, bewaarRecord, markeerGehaald, zetInstelling } from './opslag.js';
 import { maakWereld } from './view3d.js';
 import { ontgrendel, speel, stopAlles, zetAan } from './audio.js';
-import { toonScherm, melding, zetHud, klokTik, zetGeluidTekst, zetInstellingenVelden, zetGehaald, zetMislukt, bouwLevelKaart } from './ui.js';
+import { toonScherm, melding, zetHud, klokTik, zetGeluidTekst, zetInstellingenVelden, zetGehaald, zetMislukt, bouwLevelKaart,
+  zetHudModus, zetStand, toonSamenDeel, bouwDierKnoppen, zetGekozen, zetLobby, zetUitslag } from './ui.js';
+import { pak, pasToe, beeldStaat, stand } from './samen.js';
+import { maakNet, laadQr, codeDieren, codeVan, isCode } from './net.js';
 
 const MAX_STAPPEN = 4;          // accumulator: hoogstens 4 vaste stappen per beeld
 const MAX_FRAME = 0.10;         // s; langere beelden worden afgekapt, het overschot vervalt
 const EINDE_VERTRAGING = 600;   // ms tussen het eind-event en het eindscherm, zodat de slokanimatie te zien is
+const ZEND_TICKS = 2;           // gastheer stuurt elke 2 ticks (30 per seconde) de stand naar de gasten
 const params = new URLSearchParams(location.search);
 const dev = params.has('dev');
 const lokaal = dev || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const $ = (id) => document.getElementById(id);
 
 let rec = laadRecord();
-let scherm = 'start';           // start | levels | spelen | pauze | gehaald | mislukt | instellingen
+let scherm = 'start';           // start | levels | spelen | pauze | gehaald | mislukt | instellingen | samen | uitslag
 let staat = null;
 let ronde = 0;                  // id van de ronde: een eindtimer van een vorige ronde doet niets
 let eindGepland = false;
 let stuur = null;               // {dx, dy} of null
 let vinger = null;              // {id, x0, y0}: alleen een verse pointerdown op het veld neemt het stuur over
 let acc = 0, laatste = 0;
+let mp = null;                  // samen spelen: { modus, ik, gezien, ev, stuur[], laatsteZend, tPakket, gestuurd }
+let lobbyInfo = null, dieren = [], qrVoor = '';
 const canvas = $('spel');
 const wereld = maakWereld(canvas);
 if (!wereld) melding('Het 3D-beeld start niet op dit apparaat.');
 
 const rustigNu = () => rec.rustig ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+const maxLevel = () => (dev ? LEVELS.length : Math.min(rec.hoogsteLevel, LEVELS.length));
 
 function bewaar() {
   const r = bewaarRecord(rec);
@@ -41,19 +48,24 @@ function ga(naam) {
   if (naam === 'instellingen') zetInstellingenVelden(rec, rustigNu());
 }
 
+function nieuweRonde() {
+  ronde += 1; eindGepland = false;
+  stuur = null; vinger = null; acc = 0; laatste = 0;
+  stopAlles();
+}
+
 function startLevel(id) {
   const l = levelOp(id);
   if (!l || (!dev && id > rec.hoogsteLevel)) return;
-  ronde += 1; eindGepland = false;
+  nieuweRonde();
+  mp = null; zetHudModus(null);
   staat = nieuweStaat(l);
-  stuur = null; vinger = null; acc = 0; laatste = 0;
-  stopAlles();
   ga('spelen');
   zetHud(staat);
 }
 
 function pauzeer() {
-  if (scherm !== 'spelen' || !staat || staat.status !== 'spelen') return;
+  if (mp || scherm !== 'spelen' || !staat || staat.status !== 'spelen') return; // samen: de stad loopt door
   staat = stap(staat, { stuur: null, pauze: true }).staat;
   stuur = null; vinger = null;
   stopAlles();
@@ -83,14 +95,29 @@ function eindig(r) {
   }, EINDE_VERTRAGING);
 }
 
-const KLANK = { groei: 'groei', knal: 'knal', klok: 'tik', baas: 'baas', ster: 'ster', opgeslokt: 'opgeslokt', gehaald: 'gehaald', tijd_om: 'tijd_om' };
-function geluid(events) {
+const KLANK = { groei: 'groei', knal: 'knal', klok: 'tik', baas: 'baas', ster: 'ster', opgeslokt: 'opgeslokt', gehaald: 'gehaald', tijd_om: 'tijd_om', klaar: 'gehaald' };
+const TERUG_TEKST = 'Opgeslokt! Over 3 tellen ben je terug.';
+// Samen spelen: alleen geluid voor wat het eigen gat (`ik`) overkomt, plus wat voor iedereen geldt.
+function geluid(events, ik = 0) {
   for (const e of events) {
+    if (e.type === 'speler_op') {
+      if (e.speler === ik) speel('krak', 1);
+      else if (e.wie === ik) { speel('opgeslokt'); melding(TERUG_TEKST); }
+      continue;
+    }
+    if (e.speler !== undefined && e.speler !== ik) continue;
     if (e.type === 'ophalen') speel('krak', Math.min(1, e.straal / 3.2));
     else if (e.type === 'rivaal_op') speel('krak', 1);
     else if (KLANK[e.type]) speel(KLANK[e.type]);
     if (e.type === 'klok') klokTik();
+    if (mp && e.type === 'opgeslokt') melding(TERUG_TEKST);
   }
+}
+
+function hud() {
+  if (!mp) { zetHud(staat); return; }
+  zetHud(beeldStaat(staat, mp.ik));
+  zetStand(staat.gaten, mp.ik);
 }
 
 function frame(nu) {
@@ -98,21 +125,119 @@ function frame(nu) {
   const t = nu / 1000;
   const dt = laatste ? Math.min(MAX_FRAME, t - laatste) : 0;
   laatste = t;
-  if (scherm === 'spelen' && staat && staat.status === 'spelen') {
+  const gast = mp && !net.gastheer;
+  if (scherm === 'spelen' && staat && staat.status === 'spelen' && !gast) {
     acc += dt;
     let n = 0;
     while (acc >= DT && n < MAX_STAPPEN && staat.status === 'spelen') {
-      const r = stap(staat, { stuur, pauze: false });
+      let r;
+      if (mp) { const st = mp.stuur.slice(); st[0] = stuur; r = stapSamen(staat, st); mp.ev.push(...r.events); }
+      else r = stap(staat, { stuur, pauze: false });
       staat = r.staat; acc -= DT; n += 1;
-      geluid(r.events);
-      if (staat.status !== 'spelen' && !eindGepland) { eindGepland = true; stuur = null; vinger = null; eindig(ronde); }
+      geluid(r.events, mp ? mp.ik : 0);
+      if (staat.status !== 'spelen' && !eindGepland) { eindGepland = true; stuur = null; vinger = null; (mp ? eindigSamen : eindig)(ronde); }
     }
     if (acc >= DT) acc = 0; // overschot vervalt
-    zetHud(staat);
+    if (mp && (staat.tick - mp.laatsteZend >= ZEND_TICKS || staat.status !== 'spelen')) {
+      net.zend(pak(staat, mp.gezien, mp.ev)); mp.ev = []; mp.laatsteZend = staat.tick;
+    }
+    hud();
   }
-  if (wereld) wereld.toon(scherm === 'start' || scherm === 'levels' || scherm === 'instellingen' ? null : staat,
-    { rustig: rustigNu(), alpha: acc / DT });
+  const beeld = staat && mp ? beeldStaat(staat, mp.ik) : staat;
+  const alpha = gast ? Math.min(1, (performance.now() - mp.tPakket) / (ZEND_TICKS * DT * 1000)) : acc / DT;
+  if (wereld) wereld.toon(['start', 'levels', 'instellingen', 'samen'].includes(scherm) ? null : beeld,
+    { rustig: rustigNu(), alpha, ik: mp ? mp.ik : 0 });
 }
+
+// ---- samen spelen ----
+const net = maakNet({
+  lobby(info, toon) { lobbyInfo = info; if (scherm === 'samen' || toon) toonLobby(); },
+  start(d) { startSamen(d.level | 0, d.n | 0, d.modus, net.ik); },
+  pakket: ontvang,
+  stuur(idx, s) { if (mp) mp.stuur[idx] = s; },
+  fout(tekst) { stopSamen(); ga('samen'); toonSamenDeel('keuze', tekst); },
+});
+
+function stopSamen() {
+  mp = null; zetHudModus(null); stopAlles(); qrVoor = ''; $('samen-qr').textContent = '';
+  if (scherm === 'spelen' || scherm === 'uitslag') staat = null;
+}
+function verlaat() { net.stop(); stopSamen(); ga('start'); }
+
+function toonLobby() {
+  const info = lobbyInfo;
+  if (!info) return;
+  if (mp) { mp = null; zetHudModus(null); stopAlles(); }
+  zetLobby(info, codeDieren(info.code), maxLevel(), info.spelers.length >= 2 || dev);
+  toonSamenDeel('lobby', info.gastheer
+    ? (info.spelers.length < 2 ? 'Vriend: tik op Doe mee en kies deze dieren.' : 'Klaar? Tik op Start!')
+    : 'Wacht tot de gastheer op Start tikt.');
+  if (scherm !== 'samen') ga('samen');
+  if (info.gastheer) toonQr(info.code);
+  else { qrVoor = ''; $('samen-qr').textContent = ''; }
+}
+
+async function toonQr(code) {
+  if (qrVoor === code) return;
+  qrVoor = code;
+  const q = $('samen-qr'); q.textContent = '';
+  try {
+    await laadQr();
+    if (qrVoor !== code) return;
+    new window.QRCode(q, { text: net.deelLink(), width: 240, height: 240, correctLevel: window.QRCode.CorrectLevel.M });
+  } catch { q.textContent = ''; }
+}
+
+function startSamen(id, n, modus, ik) {
+  const l = levelOp(id);
+  if (!l) return;
+  nieuweRonde();
+  staat = nieuweStaatSamen(l, Math.max(1, Math.min(4, n)), modus);
+  mp = { modus: staat.modus, ik, gezien: new Set(), ev: [], stuur: [], laatsteZend: 0, tPakket: performance.now(), gestuurd: '' };
+  zetHudModus(mp);
+  ga('spelen');
+  hud();
+}
+function startAlsGastheer() {
+  if (!net.gastheer) return;
+  const n = net.start(), i = net.info();
+  startSamen(i.level, n, i.modus, 0);
+}
+
+// Gast: stand van de gastheer overnemen.
+function ontvang(d) {
+  if (!mp || net.gastheer || !staat || scherm !== 'spelen' || staat.status !== 'spelen') return;
+  staat = pasToe(staat, d); mp.tPakket = performance.now();
+  if (Array.isArray(d.e)) geluid(d.e.filter((e) => e && typeof e === 'object'), mp.ik);
+  hud();
+  if (staat.status !== 'spelen' && !eindGepland) { eindGepland = true; stuur = null; vinger = null; eindigSamen(ronde); }
+}
+setInterval(() => { // gast: stuur naar de gastheer, alleen als het veranderd is
+  if (!mp || net.gastheer || scherm !== 'spelen') return;
+  const k = stuur ? `${Math.round(stuur.dx)},${Math.round(stuur.dy)}` : '';
+  if (k !== mp.gestuurd) { mp.gestuurd = k; net.stuur(stuur); }
+}, 50);
+
+function eindigSamen(r) {
+  setTimeout(() => {
+    if (r !== ronde || !mp || scherm !== 'spelen') return;
+    const tegen = mp.modus === 'tegen', gehaald = staat.status === 'gehaald', rijen = stand(staat);
+    if (gehaald) { rec = markeerGehaald(rec, staat.levelId, staat.sterren); bewaar(); }
+    const gelijk = rijen.length > 1 && rijen[0].punten === rijen[1].punten;
+    const kop = tegen ? (gelijk ? 'Gelijkspel!' : rijen[0].id === mp.ik ? 'Jij wint!' : `${rijen[0].naam} wint!`)
+      : gehaald ? 'Samen gehaald!' : 'Tijd om!';
+    zetUitslag({ kop, sterren: tegen ? null : staat.sterren, rijen, ik: mp.ik, gastheer: net.gastheer,
+      volgende: !tegen && gehaald && staat.levelId < LEVELS.length });
+    ga('uitslag');
+  }, EINDE_VERTRAGING);
+}
+
+function kiesDier(i) {
+  if (dieren.length >= 3) return;
+  dieren.push(i); zetGekozen(dieren);
+  if (dieren.length === 3) { const code = codeVan(dieren); toonSamenDeel('dieren', `Verbinden met ${codeDieren(code)} …`); net.doeMee(code); }
+}
+function doeMee() { dieren = []; zetGekozen(dieren); bouwDierKnoppen(kiesDier); toonSamenDeel('dieren'); }
 
 // ---- invoer ----
 const vlak = $('vlak');
@@ -147,7 +272,7 @@ klik('knop-levels', () => ga('levels'));
 klik('knop-instellingen', () => ga('instellingen'));
 klik('knop-levels-terug', () => ga('start'));
 klik('knop-instellingen-terug', () => ga('start'));
-klik('knop-pauze', pauzeer);
+klik('knop-pauze', () => (mp ? verlaat() : pauzeer()));
 klik('knop-verder', verder);
 klik('knop-pauze-opnieuw', () => { if (scherm === 'pauze') opnieuw(); });
 klik('knop-pauze-levels', () => { if (scherm === 'pauze') ga('levels'); });
@@ -159,6 +284,25 @@ klik('knop-gehaald-opnieuw', () => { if (scherm === 'gehaald') opnieuw(); });
 klik('knop-gehaald-levels', () => { if (scherm === 'gehaald') ga('levels'); });
 klik('knop-mislukt-opnieuw', () => { if (scherm === 'mislukt') opnieuw(); });
 klik('knop-mislukt-levels', () => { if (scherm === 'mislukt') ga('levels'); });
+
+klik('knop-samen', () => { ga('samen'); toonSamenDeel(net.actief && lobbyInfo ? 'lobby' : 'keuze'); if (net.actief && lobbyInfo) toonLobby(); });
+klik('knop-maak', () => { toonSamenDeel('keuze', 'Spel wordt gemaakt…'); net.maak(maxLevel()); });
+klik('knop-doemee', doeMee);
+klik('knop-dier-wis', () => { if (!net.actief) { dieren = []; zetGekozen(dieren); toonSamenDeel('dieren'); } });
+klik('knop-samen-terug', () => { lobbyInfo = null; verlaat(); });
+klik('knop-tegen', () => { if (net.gastheer) net.zetInstel('tegen', net.info().level); });
+klik('knop-met', () => { if (net.gastheer) net.zetInstel('samen', net.info().level); });
+klik('knop-level-min', () => { const i = net.info(); if (net.gastheer) net.zetInstel(i.modus, Math.max(1, i.level - 1)); });
+klik('knop-level-plus', () => { const i = net.info(); if (net.gastheer) net.zetInstel(i.modus, Math.min(maxLevel(), i.level + 1)); });
+klik('knop-samen-start', () => { if (scherm === 'samen') startAlsGastheer(); });
+klik('knop-uitslag-verder', () => {
+  if (scherm !== 'uitslag' || !net.gastheer) return;
+  net.zetInstel(net.info().modus, Math.min(LEVELS.length, staat.levelId + 1));
+  startAlsGastheer();
+});
+klik('knop-uitslag-opnieuw', () => { if (scherm === 'uitslag') startAlsGastheer(); });
+klik('knop-uitslag-lobby', () => { if (scherm === 'uitslag' && net.gastheer) net.naarLobby(); });
+klik('knop-uitslag-stop', () => { lobbyInfo = null; verlaat(); });
 
 function zetGeluid(aan) {
   rec = zetInstelling(rec, 'geluid', aan);
@@ -172,7 +316,16 @@ $('inst-rustig').addEventListener('change', (e) => { rec = zetInstelling(rec, 'r
 zetAan(rec.geluid);
 zetGeluidTekst(rec.geluid);
 ga('start');
-if (dev) window.__slokgat = { levels: LEVELS, kies: startLevel, staat: () => staat };
+function vanLink() { // deellink of QR (#ABC): meteen meedoen, ook als de pagina al open stond
+  const code = location.hash.slice(1).toUpperCase();
+  if (!isCode(code) || (net.actief && net.info().code === code)) return;
+  stopSamen(); ga('samen'); toonSamenDeel('dieren', `Verbinden met ${codeDieren(code)} …`);
+  bouwDierKnoppen(kiesDier); dieren = [...code].map((c) => c.charCodeAt(0) - 65); zetGekozen(dieren);
+  net.doeMee(code);
+}
+vanLink();
+window.addEventListener('hashchange', vanLink);
+if (dev) window.__slokgat = { levels: LEVELS, kies: startLevel, staat: () => staat, samen: () => ({ mp, net: net.info() }) };
 if ('serviceWorker' in navigator) {
   if (lokaal) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   else navigator.serviceWorker.register('sw.js').catch(() => {});

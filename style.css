@@ -83,3 +83,49 @@ h2 { font-size: 2.6em; margin: 0; }
 @media (orientation: portrait) { #draai { display: flex; } #draai[hidden] { display: flex !important; } }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Samen spelen */
+#hud-stand { display: flex; gap: .3em; background: var(--paneel); border-radius: 1.2em; padding: .3em .7em; font-size: 1.2em; }
+#hud-stand .speler { display: inline-flex; align-items: center; gap: .25em; padding: 0 .2em; border-radius: .5em; }
+#hud-stand .speler.ik { outline: .12em solid var(--inkt); }
+.stip { display: inline-block; width: .8em; height: .8em; border-radius: 50%; box-shadow: 0 0 .35em currentColor; background: currentColor; }
+.samen-deel { display: flex; flex-direction: column; align-items: center; gap: .6em; }
+#samen-lobby { flex-direction: row; align-items: flex-start; gap: 2em; }
+#samen-links, #samen-rechts { display: flex; flex-direction: column; align-items: center; gap: .6em; }
+#samen-code { font-size: 4.2em; line-height: 1.1; letter-spacing: .1em; }
+#samen-qr { background: #fff; padding: .5em; border-radius: .6em; width: 11em; height: 11em; }
+#samen-qr:empty { display: none; }
+#samen-qr img, #samen-qr canvas { width: 100%; height: 100%; }
+#samen-spelers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; font-size: 1.5em; text-align: left; }
+#samen-modus { display: flex; gap: .5em; }
+.knop.keuze[aria-pressed="true"] { background: var(--accent); color: var(--accent-donker); }
+.knop.keuze[aria-pressed="false"] { opacity: .75; }
+.knop.klein { font-size: 1.6em; padding: .1em .6em; }
+.knop:disabled { opacity: .45; cursor: default; }
+#samen-uitleg { margin: 0; font-size: 1.1em; color: #ffd9b0; max-width: 22em; }
+#samen-level { display: flex; align-items: center; gap: .6em; font-size: 1.5em; }
+#dier-gekozen { display: flex; gap: .4em; }
+#dier-gekozen span { width: 1.6em; height: 1.6em; font-size: 2.6em; line-height: 1.6em; border-radius: .4em; background: var(--paneel); border: .06em dashed var(--knop-rand); }
+#dier-knoppen { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4em; }
+#dier-knoppen button { font-size: 2.6em; min-width: 64px; min-height: 64px; border-radius: .4em; background: var(--knop); border: .06em solid var(--knop-rand); cursor: pointer; }
+#uitslag-sterren { font-size: 3.2em; line-height: 1; color: #5d5070; }
+#uitslag-sterren .ster.aan { color: #ffd23c; }
+#uitslag-lijst { margin: 0; padding: 0 0 0 1.4em; font-size: 1.8em; text-align: left; }
+#uitslag-lijst li { margin: .15em 0; }
+#uitslag-gastheer { display: flex; gap: .6em; align-items: center; }
+/* Samen spelen: de stand moet er ook bij, dus de HUD iets kleiner en Geluid alleen als icoon */
+#hud.mp { font-size: .85em; }
+#geluid-tekst { display: none; } /* alleen icoon; naam via aria-label, stand via aria-pressed */
+#knop-geluid[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+#hud.mp #hud-groeimeter { display: none; } /* groei zie je aan het gat zelf */
+#samen-code { white-space: nowrap; }
+#scherm-samen { gap: .5em; }
+#scherm-samen h2 { font-size: 2em; }
+#scherm-samen .ondertitel { font-size: 1.2em; margin: 0; }
+#samen-code { font-size: 3.4em; }
+#samen-qr { width: 8em; height: 8em; }
+#samen-spelers { font-size: 1.3em; }
+#samen-modus .knop { font-size: 1.2em; }
+#samen-level { font-size: 1.3em; }
+#knop-samen-start { font-size: 1.7em; }
+#scherm-samen[data-deel="lobby"] h2 { display: none; }
