@@ -28,6 +28,7 @@
       <span class="ster"><span class="ster-teken" aria-hidden="true">&#9733;</span><span class="drempel"></span></span>
     </div>
     <div id="hud-stand" hidden aria-label="Stand"></div>
+    <div id="hud-tijd" aria-label="Tijd over"><span aria-hidden="true">&#9201;</span> <span id="hud-tijd-waarde">0:00</span></div>
     <div id="hud-klok" hidden aria-label="Tijd">10</div>
     <button id="knop-geluid" type="button" class="knop hud-knop" aria-pressed="true" aria-label="Geluid"><span aria-hidden="true">&#9835;</span> <span id="geluid-tekst">Geluid</span></button>
     <button id="knop-pauze" type="button" class="knop hud-knop"><span aria-hidden="true">&#10074;&#10074;</span> Pauze</button>
@@ -84,9 +85,16 @@
 
   <section id="scherm-samen" class="scherm" hidden>
     <h2>Samen spelen</h2>
-    <div id="samen-keuze" class="samen-deel">
-      <button id="knop-maak" type="button" class="knop groot"><span aria-hidden="true">&#10010;</span> Maak een spel</button>
-      <button id="knop-doemee" type="button" class="knop"><span aria-hidden="true">&#10148;</span> Doe mee met een vriend</button>
+    <div id="samen-zoek" class="samen-deel" hidden></div>
+    <div id="samen-gevonden" class="samen-deel" hidden>
+      <p class="ondertitel">Er speelt iemand op jouw wifi!</p>
+      <button id="knop-wifi-ja" type="button" class="knop groot"><span aria-hidden="true">&#10148;</span> Doe mee</button>
+      <button id="knop-wifi-nee" type="button" class="knop">Nee, ander spel</button>
+    </div>
+    <div id="samen-keuze" class="samen-deel" hidden>
+      <button id="knop-wifi" type="button" class="knop groot"><span aria-hidden="true">&#8635;</span> Zoek op wifi</button>
+      <button id="knop-maak" type="button" class="knop"><span aria-hidden="true">&#10010;</span> Maak een spel met dieren</button>
+      <button id="knop-doemee" type="button" class="knop"><span aria-hidden="true">&#10148;</span> Doe mee met dieren</button>
     </div>
     <div id="samen-dieren" class="samen-deel" hidden>
       <p class="ondertitel">Tik de 3 dieren van je vriend</p>

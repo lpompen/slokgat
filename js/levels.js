@@ -110,19 +110,42 @@ function plaats(lijst, start, rivalen) {
   return gekozen.map((o, i) => ({ id: i + 1, ...o }));
 }
 
+// Meer tegenstanders (wens gebruiker 09-12): wijk 1-2 minstens 3 rivalen, wijk 3-4 vier. Extra rivalen komen op de
+// vrije plek die het verst van de start en van de andere rivalen ligt. Ze eten mee, dus de sterren zakken per extra rivaal.
+const STER_KORTING = 0.15;
+const RIVAAL_PLEKKEN = [[3, 3], [29, 3], [3, 21], [29, 21], [16, 3], [16, 21], [3, 12], [29, 12]];
+function vulRivalen(rivalen, st, id) {
+  const doel = id > 10 ? 4 : 3, trap = 0; // extra rivalen beginnen even klein als de speler
+  const uit = [...rivalen];
+  while (uit.length < doel) {
+    let best = null, bestD = -1;
+    for (const [x, y] of RIVAAL_PLEKKEN) {
+      const p = { x, y };
+      if (afst(p, st) < 10) continue;
+      const d = Math.min(afst(p, st), ...uit.map(([rx, ry]) => afst(p, { x: rx, y: ry })));
+      if (d > bestD) { bestD = d; best = [x, y, trap]; }
+    }
+    if (!best) break;
+    uit.push(best);
+  }
+  return uit;
+}
+
 // Sterren: s1 ruim haalbaar, s3 vraagt bijna alles wat de rivalen laten liggen (max 60 % van het totaal).
 // Op een baas-level telt een ster pas met de baas op, dus s1 = 100 (trap 4 = 70 punten plus de baas).
 function level(id, naam, { tijd, start, rivalen = [], stad, plan, delen = [], f = [0.18, 0.34, 0.52] }) {
   // Balans na kindmodel (tests/kind.js): wijk 3 en 4 iets meer tijd en een lagere eerste ster.
   if (id > 10) { tijd = Math.min(90, tijd + 15); f = [Math.min(f[0], 0.13), f[1], f[2]]; }
   const st = { x: start[0], y: start[1] };
-  const rv = rivalen.map(([x, y, trap], i) => ({ id: i + 1, x, y, trap }));
+  const extra = vulRivalen(rivalen, st, id).length - rivalen.length;
+  f = f.map((v) => v * (1 - STER_KORTING * extra));
+  const rv = vulRivalen(rivalen, st, id).map(([x, y, trap], i) => ({ id: i + 1, x, y, trap }));
   const objecten = plaats([...delen.flat(), ...blokken(stad.h, stad.v, plan), ...straten(stad)], st, rv);
   const totaal = objecten.filter((o) => !GEVAAR.has(o.soort)).reduce((s, o) => s + PUNTEN[o.soort], 0);
   const b = objecten.find((o) => o.soort === 'baas');
   const sterren = f.map((v) => Math.round(v * totaal));
   sterren[2] = Math.min(sterren[2], Math.floor(0.6 * totaal));
-  if (b) { sterren[0] = 100; sterren[1] = Math.max(sterren[1], 125); }
+  if (b) { sterren[0] = 100; sterren[1] = Math.max(sterren[1], 125); sterren[2] = Math.min(Math.max(sterren[2], sterren[1] + 15), Math.floor(0.6 * totaal)); }
   return {
     id, welt: Math.floor((id - 1) / 5) + 1, naam, tijd, zaad: 52000 + id * 977, start: st, sterren,
     baasId: b ? b.id : null, objecten, rivalen: rv,

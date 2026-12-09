@@ -13,6 +13,7 @@ const MAX_STAPPEN = 4;          // accumulator: hoogstens 4 vaste stappen per be
 const MAX_FRAME = 0.10;         // s; langere beelden worden afgekapt, het overschot vervalt
 const EINDE_VERTRAGING = 600;   // ms tussen het eind-event en het eindscherm, zodat de slokanimatie te zien is
 const ZEND_TICKS = 2;           // gastheer stuurt elke 2 ticks (30 per seconde) de stand naar de gasten
+const VERDER_MS = 6000;         // samen spelen: na de uitslag gaat het vanzelf verder
 const params = new URLSearchParams(location.search);
 const dev = params.has('dev');
 const lokaal = dev || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -27,7 +28,7 @@ let stuur = null;               // {dx, dy} of null
 let vinger = null;              // {id, x0, y0}: alleen een verse pointerdown op het veld neemt het stuur over
 let acc = 0, laatste = 0;
 let mp = null;                  // samen spelen: { modus, ik, gezien, ev, stuur[], laatsteZend, tPakket, gestuurd }
-let lobbyInfo = null, dieren = [], qrVoor = '';
+let lobbyInfo = null, dieren = [], qrVoor = '', zoekRonde = 0, verderTimer = 0, aftelTimer = 0;
 const canvas = $('spel');
 const wereld = maakWereld(canvas);
 if (!wereld) melding('Het 3D-beeld start niet op dit apparaat.');
@@ -155,11 +156,51 @@ const net = maakNet({
   start(d) { startSamen(d.level | 0, d.n | 0, d.modus, net.ik); },
   pakket: ontvang,
   stuur(idx, s) { if (mp) mp.stuur[idx] = s; },
+  binnen: binnenGekomen,
+  verder(ms) { aftellen(ms, 'Volgende ronde'); },
+  status(s) {
+    if (s === 'terug') melding('Verbinding kwijt. Opnieuw verbinden…');
+    // Iemand anders werd net eerder gastheer op dit wifi: dan doen wij bij hem mee.
+    if (s === 'wifi-bezet' && net.gastheer && net.info().spelers.length < 2 && scherm === 'samen') zoekWifi();
+  },
   fout(tekst) { stopSamen(); ga('samen'); toonSamenDeel('keuze', tekst); },
 });
 
+// Eén tik: spel op dit wifi gevonden -> vragen of je meedoet; niets gevonden -> zelf gastheer worden.
+async function zoekWifi() {
+  const z = ++zoekRonde;
+  stopSamen(); lobbyInfo = null;
+  if (scherm !== 'samen') ga('samen');
+  toonSamenDeel('zoek', 'Zoeken naar een spel op jouw wifi…');
+  const r = await net.zoekWifi();
+  if (z !== zoekRonde || scherm !== 'samen') return;
+  if (r.soort === 'gevonden') toonSamenDeel('gevonden');
+  else if (r.soort === 'leeg') { toonSamenDeel('zoek', 'Spel wordt gemaakt…'); net.maak(maxLevel(), r.ruimte); }
+  else toonSamenDeel('keuze', 'Zoeken op wifi lukte niet. Maak een spel of doe mee met dieren.');
+}
+
+// Gastheer: een speler komt (terug) binnen tijdens een ronde en neemt zijn eigen gat weer over.
+function binnenGekomen(idx) {
+  if (net.gastheer && scherm === 'samen') { net.naarLobby(); return; } // terugkomer uit een oude ronde: naar de lobby
+  if (!mp || !net.gastheer || !staat || scherm !== 'spelen' || staat.status !== 'spelen' || idx >= staat.gaten.length) return;
+  net.zendAan(idx, { t: 'start', jij: idx, n: staat.gaten.length, modus: staat.modus, level: staat.levelId });
+  net.zendAan(idx, pak(staat, new Set(), [])); // volledige stand, ook wat al eerder opgeslokt was
+}
+
+function stopVerder() { clearTimeout(verderTimer); clearInterval(aftelTimer); }
+function aftellen(ms, tekst) {
+  clearInterval(aftelTimer);
+  const eind = performance.now() + ms, w = $('uitslag-wacht');
+  const tik = () => {
+    const s = Math.ceil((eind - performance.now()) / 1000);
+    w.hidden = false; w.textContent = s > 0 ? `${tekst} over ${s}…` : `${tekst}…`;
+    if (s <= 0) clearInterval(aftelTimer);
+  };
+  tik(); aftelTimer = setInterval(tik, 250);
+}
+
 function stopSamen() {
-  mp = null; zetHudModus(null); stopAlles(); qrVoor = ''; $('samen-qr').textContent = '';
+  stopVerder(); mp = null; zetHudModus(null); stopAlles(); qrVoor = ''; $('samen-qr').textContent = '';
   if (scherm === 'spelen' || scherm === 'uitslag') staat = null;
 }
 function verlaat() { net.stop(); stopSamen(); ga('start'); }
@@ -167,10 +208,12 @@ function verlaat() { net.stop(); stopSamen(); ga('start'); }
 function toonLobby() {
   const info = lobbyInfo;
   if (!info) return;
+  stopVerder();
   if (mp) { mp = null; zetHudModus(null); stopAlles(); }
-  zetLobby(info, codeDieren(info.code), maxLevel(), info.spelers.length >= 2 || dev);
+  zetLobby(info, info.code ? codeDieren(info.code) : '📶', maxLevel(), info.spelers.length >= 2 || dev);
+  const uitnodiging = info.wifi ? 'Zelfde wifi: tik op Samen spelen. Anders: kies deze dieren.' : 'Vriend: tik op Doe mee en kies deze dieren.';
   toonSamenDeel('lobby', info.gastheer
-    ? (info.spelers.length < 2 ? 'Vriend: tik op Doe mee en kies deze dieren.' : 'Klaar? Tik op Start!')
+    ? (info.spelers.length < 2 ? uitnodiging : 'Klaar? Tik op Start!')
     : 'Wacht tot de gastheer op Start tikt.');
   if (scherm !== 'samen') ga('samen');
   if (info.gastheer) toonQr(info.code);
@@ -191,7 +234,7 @@ async function toonQr(code) {
 function startSamen(id, n, modus, ik) {
   const l = levelOp(id);
   if (!l) return;
-  nieuweRonde();
+  nieuweRonde(); stopVerder();
   staat = nieuweStaatSamen(l, Math.max(1, Math.min(4, n)), modus);
   mp = { modus: staat.modus, ik, gezien: new Set(), ev: [], stuur: [], laatsteZend: 0, tPakket: performance.now(), gestuurd: '' };
   zetHudModus(mp);
@@ -229,13 +272,19 @@ function eindigSamen(r) {
     zetUitslag({ kop, sterren: tegen ? null : staat.sterren, rijen, ik: mp.ik, gastheer: net.gastheer,
       volgende: !tegen && gehaald && staat.levelId < LEVELS.length });
     ga('uitslag');
+    if (!net.gastheer || net.info().spelers.length < 2 || (gehaald && staat.levelId >= LEVELS.length)) return;
+    const lvl = !tegen && gehaald ? staat.levelId + 1 : staat.levelId, modus = mp.modus;
+    const tekst = lvl > staat.levelId ? 'Volgende level' : 'Nog een keer';
+    net.zend({ t: 'verder', ms: VERDER_MS });
+    aftellen(VERDER_MS, tekst);
+    verderTimer = setTimeout(() => { if (scherm === 'uitslag' && net.gastheer) { net.zetInstel(modus, lvl); startAlsGastheer(); } }, VERDER_MS);
   }, EINDE_VERTRAGING);
 }
 
 function kiesDier(i) {
   if (dieren.length >= 3) return;
   dieren.push(i); zetGekozen(dieren);
-  if (dieren.length === 3) { const code = codeVan(dieren); toonSamenDeel('dieren', `Verbinden met ${codeDieren(code)} …`); net.doeMee(code); }
+  if (dieren.length === 3) { const code = codeVan(dieren); toonSamenDeel('dieren', `Verbinden met ${codeDieren(code)} …`); net.doeMeeCode(code); }
 }
 function doeMee() { dieren = []; zetGekozen(dieren); bouwDierKnoppen(kiesDier); toonSamenDeel('dieren'); }
 
@@ -285,11 +334,14 @@ klik('knop-gehaald-levels', () => { if (scherm === 'gehaald') ga('levels'); });
 klik('knop-mislukt-opnieuw', () => { if (scherm === 'mislukt') opnieuw(); });
 klik('knop-mislukt-levels', () => { if (scherm === 'mislukt') ga('levels'); });
 
-klik('knop-samen', () => { ga('samen'); toonSamenDeel(net.actief && lobbyInfo ? 'lobby' : 'keuze'); if (net.actief && lobbyInfo) toonLobby(); });
-klik('knop-maak', () => { toonSamenDeel('keuze', 'Spel wordt gemaakt…'); net.maak(maxLevel()); });
-klik('knop-doemee', doeMee);
+klik('knop-samen', () => { if (net.actief && lobbyInfo) { ga('samen'); toonLobby(); } else zoekWifi(); });
+klik('knop-wifi', zoekWifi);
+klik('knop-wifi-ja', () => { toonSamenDeel('zoek', 'Meedoen…'); net.meld(); });
+klik('knop-wifi-nee', () => { zoekRonde += 1; net.stop(); toonSamenDeel('keuze'); });
+klik('knop-maak', () => { zoekRonde += 1; toonSamenDeel('zoek', 'Spel wordt gemaakt…'); net.maak(maxLevel()); });
+klik('knop-doemee', () => { zoekRonde += 1; net.stop(); doeMee(); });
 klik('knop-dier-wis', () => { if (!net.actief) { dieren = []; zetGekozen(dieren); toonSamenDeel('dieren'); } });
-klik('knop-samen-terug', () => { lobbyInfo = null; verlaat(); });
+klik('knop-samen-terug', () => { zoekRonde += 1; lobbyInfo = null; verlaat(); });
 klik('knop-tegen', () => { if (net.gastheer) net.zetInstel('tegen', net.info().level); });
 klik('knop-met', () => { if (net.gastheer) net.zetInstel('samen', net.info().level); });
 klik('knop-level-min', () => { const i = net.info(); if (net.gastheer) net.zetInstel(i.modus, Math.max(1, i.level - 1)); });
@@ -297,10 +349,11 @@ klik('knop-level-plus', () => { const i = net.info(); if (net.gastheer) net.zetI
 klik('knop-samen-start', () => { if (scherm === 'samen') startAlsGastheer(); });
 klik('knop-uitslag-verder', () => {
   if (scherm !== 'uitslag' || !net.gastheer) return;
+  stopVerder();
   net.zetInstel(net.info().modus, Math.min(LEVELS.length, staat.levelId + 1));
   startAlsGastheer();
 });
-klik('knop-uitslag-opnieuw', () => { if (scherm === 'uitslag') startAlsGastheer(); });
+klik('knop-uitslag-opnieuw', () => { if (scherm === 'uitslag') { stopVerder(); startAlsGastheer(); } });
 klik('knop-uitslag-lobby', () => { if (scherm === 'uitslag' && net.gastheer) net.naarLobby(); });
 klik('knop-uitslag-stop', () => { lobbyInfo = null; verlaat(); });
 
@@ -319,13 +372,14 @@ ga('start');
 function vanLink() { // deellink of QR (#ABC): meteen meedoen, ook als de pagina al open stond
   const code = location.hash.slice(1).toUpperCase();
   if (!isCode(code) || (net.actief && net.info().code === code)) return;
+  zoekRonde += 1;
   stopSamen(); ga('samen'); toonSamenDeel('dieren', `Verbinden met ${codeDieren(code)} …`);
   bouwDierKnoppen(kiesDier); dieren = [...code].map((c) => c.charCodeAt(0) - 65); zetGekozen(dieren);
-  net.doeMee(code);
+  net.doeMeeCode(code);
 }
 vanLink();
 window.addEventListener('hashchange', vanLink);
-if (dev) window.__slokgat = { levels: LEVELS, kies: startLevel, staat: () => staat, samen: () => ({ mp, net: net.info() }) };
+if (dev) window.__slokgat = { levels: LEVELS, kies: startLevel, staat: () => staat, samen: () => ({ mp, net: net.info() }), net };
 if ('serviceWorker' in navigator) {
   if (lokaal) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   else navigator.serviceWorker.register('sw.js').catch(() => {});

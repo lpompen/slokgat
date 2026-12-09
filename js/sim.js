@@ -5,7 +5,7 @@ export const SNELHEID = 2.8;
 export const MAX_STAP_WE = 0.05;
 export const DEADZONE_PT = 8;
 export const ANIM_TICKS = 12;
-export const RIVAAL_SNELHEID = 2.0;
+export const RIVAAL_SNELHEID = 1.7;
 export const RIVAAL_ZICHT = 6;
 export const KLOK_WAARSCHUW_TICKS = 600;
 

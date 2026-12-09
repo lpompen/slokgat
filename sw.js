@@ -1,5 +1,5 @@
 // Cache-first voor de app-bestanden. CACHE_VERSIE moet gelijk blijven aan VERSION in js/versie.js.
-const CACHE_VERSIE = 'slokgat-2.1.0';
+const CACHE_VERSIE = 'slokgat-2.2.0';
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png',
   './js/main.js', './js/ui.js', './js/sim.js', './js/levels.js', './js/opslag.js', './js/view3d.js', './js/audio.js', './js/versie.js', './js/samen.js', './js/net.js',
   './js/vendor/three.module.js'];

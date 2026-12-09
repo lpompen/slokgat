@@ -31,6 +31,11 @@ export function zetHud(staat) {
   zet('drempels', staat.drempels.join(), () => sterren.forEach((s, i) => { s.querySelector('.drempel').textContent = staat.drempels[i]; }));
   zet('sterren', staat.sterren, (v) => sterren.forEach((s, i) => s.classList.toggle('aan', i < v)));
   const rest = staat.limiet - staat.tick;
+  const over = Math.max(0, Math.ceil(rest / 60));
+  zet('tijd', over, (v) => {
+    $('hud-tijd-waarde').textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+    $('hud-tijd').classList.toggle('krap', v <= 10);
+  });
   const sec = rest > 0 && rest <= 600 ? Math.ceil(rest / 60) : 0;
   zet('klok', sec, (v) => { $('hud-klok').hidden = !v; if (v) $('hud-klok').textContent = v; });
   const baas = staat.baasId === null ? null : staat.objecten.find((o) => o.id === staat.baasId);
@@ -120,7 +125,7 @@ export function zetStand(gaten, ik) {
 }
 
 export function toonSamenDeel(deel, bericht = '') {
-  for (const d of ['keuze', 'dieren', 'lobby']) $('samen-' + d).hidden = d !== deel;
+  for (const d of ['zoek', 'gevonden', 'keuze', 'dieren', 'lobby']) $('samen-' + d).hidden = d !== deel;
   $('scherm-samen').dataset.deel = deel;
   $('samen-bericht').textContent = bericht;
 }
